@@ -1,0 +1,100 @@
+用 Python Flask 写一个用 Blueprint（蓝图）模块化的 Web 服务。
+
+项目结构（演示多模块）：
+- 用户模块 user_bp：/api/users/*
+- 订单模块 order_bp：/api/orders/*
+- 商品模块 product_bp：/api/products/*
+- 管理模块 admin_bp：/api/admin/*
+- 公共模块 common_bp：/api/common/*（验证码、配置等）
+
+每个蓝图独立：
+- 路由定义在自己的文件里
+- 错误处理可以注册到蓝图
+- 模板过滤器可以注册到蓝图
+- 请求钩子（before_request、after_request）只对当前蓝图生效
+- 蓝图可以有自己的静态文件夹和模板文件夹
+
+蓝图嵌套和子域名：
+- /api/v1/* 旧版接口
+- /api/v2/* 新版接口
+- admin.example.com 子域名绑定管理后台
+- api.example.com 子域名绑定 API
+
+共享扩展：
+- 数据库连接（这里用内存数据，但演示扩展初始化）
+- 缓存客户端（用户没要求就 mock 一个）
+- 日志对象
+- 错误处理基类
+- 鉴权装饰器（每个蓝图可以重写）
+
+错误处理：
+- 全局错误处理
+- 蓝图级错误处理（覆盖全局）
+- 业务异常（自定义异常类）统一处理
+
+请求钩子：
+- 鉴权 before_request（admin 蓝图专用）
+- 限流 before_request（order 蓝图专用）
+- 响应时间 after_request
+- 异常记录 teardown_request
+
+版本管理：
+- /api/v1/users 和 /api/v2/users 同时存在
+- v1 标记为 deprecated（响应头带 Deprecation）
+- v2 是当前版本
+
+子域名路由：
+- 创建子域名相关的蓝图
+- 绑定到特定子域名
+- 通配符子域名（*.example.com）
+
+请求钩子执行顺序：
+- 全局 before_request
+- 蓝图 before_request
+- 接口 before_request（如果有）
+- 视图函数
+- 接口 after_request
+- 蓝图 after_request
+- 全局 after_request
+
+数据存内存（dict），重启服务数据丢。配置通过 config.py 或者环境变量加载。
+
+端口：
+- 通过环境变量 PORT（默认 5500）
+
+至少 3 个文件：app.py（应用工厂）、blueprints/（目录放各蓝图文件）、extensions.py（共享扩展）。Flask 算允许依赖。
+
+实际使用里会有这些细节：蓝图 before_request 出错要正确返回（不绕过错误处理）；子域名配置错误启动要失败（不静默忽略）；鉴权 before_request 抛异常要进入错误处理流程；多个蓝图装饰同一路径要按注册顺序匹配（不冲突）；蓝图测试时单独测一个蓝图（不依赖其他蓝图）。
+
+
+
+时间维度和配额。deprecated 蓝图下线倒计时：标记 deprecated 后 180 天强制下线（挂载代码注释但保留文件，访问返回 410 Gone 引导到 v2 蓝图）。月度路由调用配额按蓝图分组：user_bp 每月每用户 1000 次，order_bp 每月每用户 500 次，admin_bp 不限；超出返回 429。慢请求阈值：单蓝图平均响应 > 500ms 触发慢请求告警。蓝图子域名绑定后该子域名的请求才进入蓝图，公网请求不进入子域名蓝图（即使 URL 匹配）。
+
+数据一致性。蓝图重命名（user_bp 改 member_bp）时所有引用该蓝图的代码、文档、监控指标要更新；保留旧蓝图名 30 天重定向到新蓝图（301），30 天后才真正下线。v1 蓝图下线时其数据库表/数据保留（不删除），但应用层不再挂载。多版本蓝图（v1 和 v2 同名不同路径）共存时，v1 路由加 Deprecation 响应头和 X-API-Warn: "v1 will be removed" 提示。蓝图子域名绑定 admin.example.com 解析失败启动要报错（不静默忽略 404 路由）。
+
+实际跑起来还会涉及这些点：蓝图错误处理（覆盖全局）。蓝图请求钩子（只对当前蓝图生效）。蓝图模板文件夹（独立）。蓝图静态文件夹（独立）。蓝图子域名绑定。蓝图注册顺序（影响路由匹配）。多版本蓝图（v1 v2）。蓝图测试（单独测）。蓝图 lazy loading（按需加载）。蓝图 URL prefix。
+
+补段使用场景：用户用 Blueprint 模块化搭一个多模块 API。应用结构：用户模块 user_bp、订单模块 order_bp、商品模块 product_bp、管理模块 admin_bp、公共模块 common_bp。
+
+每个蓝图独立：路由定义在自己的文件、错误处理可以注册到蓝图、模板过滤器可以注册到蓝图、请求钩子（before_request/after_request）只对当前蓝图生效、蓝图可以有自己的静态文件夹和模板文件夹。
+
+蓝图嵌套和子域名：admin.example.com 绑定管理后台，api.example.com 绑定 API。
+
+共享扩展：数据库连接（这里内存）、缓存客户端（mock）、日志对象、错误处理基类、鉴权装饰器（每个蓝图可以重写）。
+
+错误处理：全局错误处理、蓝图级错误处理（覆盖全局）、业务异常（自定义异常类）统一处理。
+
+请求钩子执行顺序：全局 before_request → 蓝图 before_request → 视图函数 → 蓝图 after_request → 全局 after_request。
+
+多版本：/api/v1/users 和 /api/v2/users 同时存在，v1 标记为 deprecated（响应头 Deprecation）。
+
+Flask 蓝图分模块：auth_bp、user_bp、order_bp、product_bp、admin_bp、common_bp，每个蓝图独立路由、错误处理、请求钩子。蓝图按需懒加载：app.register_blueprint(auth_bp, url_prefix='/api/v1/auth') 这种用法，注册顺序影响路由匹配。
+
+蓝图嵌套：v1 和 v2 两个版本的蓝图同名不同路径，v1 路由加 Deprecation 响应头。admin 蓝图用 subdomain='admin' 参数绑到 admin.example.com 子域名。通配符 subdomain='api' 绑到 api.example.com。
+
+请求钩子：全局 before_request 打日志鉴权，admin 蓝图单独的 before_request 校验管理员权限，order 蓝图单独的 before_request 限流。after_request 算响应时间，teardown_request 异常记录。错误处理：app.errorhandler 全局，业务异常类用蓝图级 errorhandler 覆盖全局。
+
+错误处理：HTTPException 抛出后自动 JSON 序列化（{code, message, request_id}）。蓝图级错误处理覆盖全局：比如 user_bp 单独的 404 返回 {error: "user_not_found", user_id: id} 格式。请求钩子：before_request 给每个请求打 log（包括耗时、IP、UA），teardown_request 记录异常到 sentry。
+实际工作流里蓝图有完整生命周期：蓝图从"已注册"走到"已下线"中间要经过"已注册—已挂载—活跃—已弃用—已下线"几个状态。已弃用状态触发 deprecation 流程：响应头加 Deprecation: true + Sunset 日期，访问日志里标记"deprecated_access"。状态迁移规则：蓝图挂载失败启动要报错（不静默忽略）；v1 蓝图进入"已弃用"后 6 个月自动"已下线"（从应用工厂移除，挂载代码注释但保留文件可恢复）；管理员通过管理接口手动强制下线。
+
+按角色访问的蓝图不同。admin 蓝图（subdomain=admin）强制 X-Admin-Token 鉴权，缺/错 token 直接 403。order 蓝图走用户鉴权（X-User-Token）校验登录态，未登录返回 401。common 蓝图（验证码、配置）公开访问无鉴权但限流（每 IP 每分钟 30 次）。user 蓝图普通用户能改自己的资料，管理员能改任意用户；审计员访问 user 蓝图只读接口，看不到密码哈希字段。product 蓝图对所有登录用户开放读，匿名访问 GET 允许但 POST/PUT/DELETE 全部 401。
